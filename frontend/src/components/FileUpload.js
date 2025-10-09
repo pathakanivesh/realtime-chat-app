@@ -1,8 +1,8 @@
 import React, { useRef, useState } from 'react';
 import '../styles/FileUpload.css';
 
-// Use environment variable with fallback
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+// Use environment variable with fallback to Render backend
+const API_URL = process.env.REACT_APP_API_URL || 'https://realtime-chat-app-n6hl.onrender.com';
 
 console.log('FileUpload using API URL:', API_URL);
 

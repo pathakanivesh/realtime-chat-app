@@ -9,9 +9,9 @@ import PrivateChat from './PrivateChat';
 import PrivateMessageButton from './PrivateMessageButton';
 import '../styles/ChatApp.css';
 
-// Use environment variable with fallback
-const SOCKET_URL = process.env.REACT_APP_SOCKET_URL || 'http://localhost:5000';
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+// Use environment variable with fallback to Render backend
+const SOCKET_URL = process.env.REACT_APP_SOCKET_URL || 'https://realtime-chat-app-n6hl.onrender.com';
+const API_URL = process.env.REACT_APP_API_URL || 'https://realtime-chat-app-n6hl.onrender.com';
 
 console.log('Connecting to backend:', SOCKET_URL);
 
