@@ -59,26 +59,52 @@ const upload = multer({
   }
 });
 
-// CORS configuration
+// CORS configuration for production
+const allowedOrigins = [
+  'https://your-frontend-app.vercel.app', // Will update after frontend deployment
+  'http://localhost:3000'
+];
+
 app.use(cors({
-  origin: "http://localhost:3000",
-  methods: ["GET", "POST"]
+  origin: function (origin, callback) {
+    // Allow requests with no origin (like mobile apps or curl requests)
+    if (!origin) return callback(null, true);
+    
+    if (allowedOrigins.indexOf(origin) === -1) {
+      const msg = 'The CORS policy for this site does not allow access from the specified Origin.';
+      return callback(new Error(msg), false);
+    }
+    return callback(null, true);
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"]
 }));
 
 app.use(express.json());
 app.use('/uploads', express.static('uploads'));
 
+// Socket.io configuration for production
 const io = new Server(server, {
   cors: {
-    origin: "http://localhost:3000",
-    methods: ["GET", "POST"]
-  }
+    origin: function (origin, callback) {
+      if (!origin || allowedOrigins.indexOf(origin) !== -1) {
+        callback(null, true);
+      } else {
+        callback(new Error('Not allowed by CORS'));
+      }
+    },
+    methods: ["GET", "POST"],
+    credentials: true
+  },
+  pingTimeout: 60000,
+  pingInterval: 25000
 });
 
 // Store connected users and messages
 const users = new Map();
 const messages = [];
-const privateMessages = new Map(); // NEW: Store private messages
+const privateMessages = new Map();
 const messageIds = new Set();
 
 // Helper function to get socket ID by username
@@ -91,18 +117,18 @@ function getSocketIdByUsername(username) {
   return null;
 }
 
-// NEW: Helper function to get private conversation key
+// Helper function to get private conversation key
 function getPrivateKey(user1, user2) {
   return [user1, user2].sort().join('_');
 }
 
-// NEW: Helper function to get private messages
+// Helper function to get private messages
 function getPrivateMessages(user1, user2) {
   const key = getPrivateKey(user1, user2);
   return privateMessages.get(key) || [];
 }
 
-// NEW: Helper function to save private message
+// Helper function to save private message
 function savePrivateMessage(message) {
   const key = getPrivateKey(message.sender, message.receiver);
   if (!privateMessages.has(key)) {
@@ -123,6 +149,16 @@ function updateOnlineUsers() {
   io.emit('online_users', onlineUsers);
 }
 
+// Health check endpoint
+app.get('/', (req, res) => {
+  res.json({ 
+    message: 'Real-time Chat Backend API is running!',
+    status: 'healthy',
+    timestamp: new Date().toISOString(),
+    usersOnline: users.size
+  });
+});
+
 // File upload endpoint
 app.post('/upload', upload.single('file'), (req, res) => {
   try {
@@ -136,7 +172,7 @@ app.post('/upload', upload.single('file'), (req, res) => {
       mimetype: req.file.mimetype,
       size: req.file.size,
       path: `/uploads/${req.file.filename}`,
-      url: `http://localhost:5000/uploads/${req.file.filename}`
+      url: `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`
     };
 
     console.log('File uploaded:', fileInfo);
@@ -144,6 +180,20 @@ app.post('/upload', upload.single('file'), (req, res) => {
   } catch (error) {
     console.error('Upload error:', error);
     res.status(500).json({ error: error.message || 'Upload failed' });
+  }
+});
+
+// Get all uploaded files (for testing)
+app.get('/uploads', (req, res) => {
+  try {
+    const files = fs.readdirSync(uploadsDir);
+    const fileList = files.map(file => ({
+      filename: file,
+      url: `${req.protocol}://${req.get('host')}/uploads/${file}`
+    }));
+    res.json(fileList);
+  } catch (error) {
+    res.status(500).json({ error: 'Unable to read uploads directory' });
   }
 });
 
@@ -157,6 +207,7 @@ app.use((error, req, res, next) => {
   res.status(500).json({ error: error.message });
 });
 
+// Socket.io connection handling
 io.on('connection', (socket) => {
   console.log('User connected:', socket.id);
 
@@ -293,7 +344,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  // NEW: Handle private messages
+  // Handle private messages
   socket.on('send_private_message', (privateMessageData) => {
     const sender = users.get(socket.id);
     if (sender) {
@@ -339,7 +390,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  // NEW: Handle private file messages
+  // Handle private file messages
   socket.on('send_private_file_message', (privateFileData) => {
     const sender = users.get(socket.id);
     if (sender) {
@@ -386,7 +437,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  // NEW: Request private conversation history
+  // Request private conversation history
   socket.on('get_private_messages', (data) => {
     const user = users.get(socket.id);
     if (user) {
@@ -399,7 +450,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  // NEW: Mark private message as seen
+  // Mark private message as seen
   socket.on('private_message_seen', (messageData) => {
     const user = users.get(socket.id);
     if (user) {
@@ -585,7 +636,12 @@ io.on('connection', (socket) => {
   });
 });
 
+// Use environment variable for port (Render provides this)
 const PORT = process.env.PORT || 5000;
-server.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+
+// Start server
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 Server running on port ${PORT}`);
+  console.log(`📧 Environment: ${process.env.NODE_ENV || 'development'}`);
+  console.log(`🌐 CORS allowed origins: ${allowedOrigins.join(', ')}`);
 });
