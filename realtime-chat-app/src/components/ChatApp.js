@@ -5,9 +5,15 @@ import MessageReactions from './MessageReactions';
 import ReadReceipts from './ReadReceipts';
 import FileUpload from './FileUpload';
 import FileMessage from './FileMessage';
-import PrivateChat from './PrivateChat'; // NEW
-import PrivateMessageButton from './PrivateMessageButton'; // NEW
+import PrivateChat from './PrivateChat';
+import PrivateMessageButton from './PrivateMessageButton';
 import '../styles/ChatApp.css';
+
+// Use environment variable with fallback
+const SOCKET_URL = process.env.REACT_APP_SOCKET_URL || 'http://localhost:5000';
+const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+
+console.log('Connecting to backend:', SOCKET_URL);
 
 const ChatApp = () => {
   const [socket, setSocket] = useState(null);
@@ -19,7 +25,8 @@ const ChatApp = () => {
   const [onlineUsers, setOnlineUsers] = useState([]);
   const [typingUsers, setTypingUsers] = useState([]);
   const [showFileUpload, setShowFileUpload] = useState(false);
-  const [activePrivateChat, setActivePrivateChat] = useState(null); // NEW
+  const [activePrivateChat, setActivePrivateChat] = useState(null);
+  const [connectionError, setConnectionError] = useState(null);
   
   const { isDarkMode } = useTheme();
   
@@ -29,6 +36,7 @@ const ChatApp = () => {
   const typingTimeoutRef = useRef(null);
   const seenMessagesRef = useRef(new Set());
   const hasMarkedInitialRef = useRef(false);
+  const reconnectTimeoutRef = useRef(null);
 
   useEffect(() => {
     // Get user data from localStorage
@@ -50,6 +58,9 @@ const ChatApp = () => {
       }
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current);
+      }
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
       }
     };
   }, []);
@@ -92,31 +103,45 @@ const ChatApp = () => {
     }
   }, [socket, isConnected, messages.length]);
 
-  // NEW: Handle starting private chat
+  // Handle starting private chat
   const startPrivateChat = (otherUser) => {
     setActivePrivateChat(otherUser);
   };
 
-  // NEW: Handle closing private chat
+  // Handle closing private chat
   const closePrivateChat = () => {
     setActivePrivateChat(null);
   };
+
+  // Handle reconnection
+  const handleReconnect = useCallback(() => {
+    if (username && room && !isConnected) {
+      console.log('Attempting to reconnect...');
+      setConnectionError('Attempting to reconnect...');
+      initializeSocket(username, room);
+    }
+  }, [username, room, isConnected]);
 
   const initializeSocket = useCallback((user, room) => {
     if (socketRef.current) {
       socketRef.current.disconnect();
     }
 
-    console.log('Initializing new socket connection...');
-    const newSocket = io('http://localhost:5000', {
+    console.log('Initializing new socket connection to:', SOCKET_URL);
+    const newSocket = io(SOCKET_URL, {
       transports: ['websocket', 'polling'],
-      autoConnect: true
+      autoConnect: true,
+      reconnection: true,
+      reconnectionAttempts: 5,
+      reconnectionDelay: 1000,
+      timeout: 10000
     });
 
     // Socket event handlers
     const handleConnect = () => {
       console.log('Socket connected:', newSocket.id);
       setIsConnected(true);
+      setConnectionError(null);
       
       newSocket.emit('user_join', {
         username: user,
@@ -124,9 +149,20 @@ const ChatApp = () => {
       });
     };
 
-    const handleDisconnect = () => {
-      console.log('Socket disconnected');
+    const handleDisconnect = (reason) => {
+      console.log('Socket disconnected:', reason);
       setIsConnected(false);
+      
+      if (reason === 'io server disconnect') {
+        // Server initiated disconnect, try to reconnect
+        setConnectionError('Disconnected from server. Reconnecting...');
+        reconnectTimeoutRef.current = setTimeout(handleReconnect, 2000);
+      } else if (reason === 'io client disconnect') {
+        setConnectionError('Disconnected');
+      } else {
+        setConnectionError('Connection lost. Reconnecting...');
+        reconnectTimeoutRef.current = setTimeout(handleReconnect, 2000);
+      }
     };
 
     const handleReceiveMessage = (message) => {
@@ -140,13 +176,11 @@ const ChatApp = () => {
       });
     };
 
-    // NEW: Handle private messages in main chat (for notifications)
+    // Handle private messages in main chat (for notifications)
     const handleReceivePrivateMessage = (privateMessage) => {
       console.log('Received private message:', privateMessage);
-      // You could show a notification here when in main chat
       if (activePrivateChat !== privateMessage.sender && activePrivateChat !== privateMessage.receiver) {
         console.log(`New private message from ${privateMessage.sender}`);
-        // Optional: Show notification badge or toast
       }
     };
 
@@ -215,13 +249,20 @@ const ChatApp = () => {
 
     const handleConnectError = (error) => {
       console.error('Connection error:', error);
+      setConnectionError(`Connection failed: ${error.message}`);
+      setIsConnected(false);
+    };
+
+    const handleReconnectError = (error) => {
+      console.error('Reconnection error:', error);
+      setConnectionError('Reconnection failed. Please refresh the page.');
     };
 
     // Add event listeners
     newSocket.on('connect', handleConnect);
     newSocket.on('disconnect', handleDisconnect);
     newSocket.on('receive_message', handleReceiveMessage);
-    newSocket.on('receive_private_message', handleReceivePrivateMessage); // NEW
+    newSocket.on('receive_private_message', handleReceivePrivateMessage);
     newSocket.on('previous_messages', handlePreviousMessages);
     newSocket.on('online_users', handleOnlineUsers);
     newSocket.on('user_joined', handleUserJoined);
@@ -232,6 +273,7 @@ const ChatApp = () => {
     newSocket.on('all_messages_updated', handleAllMessagesUpdated);
     newSocket.on('message_seen_by_user', handleMessageSeenByUser);
     newSocket.on('connect_error', handleConnectError);
+    newSocket.on('reconnect_error', handleReconnectError);
 
     socketRef.current = newSocket;
     setSocket(newSocket);
@@ -241,7 +283,7 @@ const ChatApp = () => {
       newSocket.off('connect', handleConnect);
       newSocket.off('disconnect', handleDisconnect);
       newSocket.off('receive_message', handleReceiveMessage);
-      newSocket.off('receive_private_message', handleReceivePrivateMessage); // NEW
+      newSocket.off('receive_private_message', handleReceivePrivateMessage);
       newSocket.off('previous_messages', handlePreviousMessages);
       newSocket.off('online_users', handleOnlineUsers);
       newSocket.off('user_joined', handleUserJoined);
@@ -252,8 +294,9 @@ const ChatApp = () => {
       newSocket.off('all_messages_updated', handleAllMessagesUpdated);
       newSocket.off('message_seen_by_user', handleMessageSeenByUser);
       newSocket.off('connect_error', handleConnectError);
+      newSocket.off('reconnect_error', handleReconnectError);
     };
-  }, [activePrivateChat]); // Added activePrivateChat dependency
+  }, [activePrivateChat, handleReconnect]);
 
   useEffect(() => {
     scrollToBottom();
@@ -277,7 +320,6 @@ const ChatApp = () => {
     if (socket && isConnected && messages.length > 0) {
       let hasUnseenMessages = false;
       
-      // Check if there are any unseen messages
       messages.forEach(message => {
         if (message.username !== username && 
             message.type !== 'system' && 
@@ -286,12 +328,10 @@ const ChatApp = () => {
         }
       });
       
-      // Only emit if there are unseen messages
       if (hasUnseenMessages) {
         console.log('Marking all messages as seen');
         socket.emit('mark_all_seen');
         
-        // Add all message IDs to seen set
         messages.forEach(message => {
           if (message.username !== username && message.type !== 'system') {
             seenMessagesRef.current.add(message.id);
@@ -390,7 +430,14 @@ const ChatApp = () => {
     return message.type !== 'system' && message.type !== 'file';
   };
 
-  // NEW: If private chat is active, render private chat component
+  // Manual reconnect
+  const manualReconnect = () => {
+    if (username && room) {
+      handleReconnect();
+    }
+  };
+
+  // If private chat is active, render private chat component
   if (activePrivateChat) {
     return (
       <PrivateChat
@@ -410,6 +457,7 @@ const ChatApp = () => {
         <FileUpload
           onFileUpload={handleFileUpload}
           onClose={() => setShowFileUpload(false)}
+          apiUrl={API_URL}
         />
       )}
 
@@ -421,6 +469,16 @@ const ChatApp = () => {
           </span>
           <span className="username">Welcome, {username}!</span>
           <span className="socket-id">ID: {socket?.id?.substring(0, 8) || '...'}</span>
+          
+          {/* Connection error and reconnect button */}
+          {connectionError && (
+            <div className="connection-error">
+              <span className="error-text">{connectionError}</span>
+              <button className="reconnect-btn" onClick={manualReconnect}>
+                🔄 Reconnect
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -434,7 +492,6 @@ const ChatApp = () => {
                 <span className="user-name">{user.username}</span>
                 {user.username === username && ' (You)'}
                 
-                {/* NEW: Private message button */}
                 <PrivateMessageButton
                   user={user}
                   onStartPrivateChat={startPrivateChat}
@@ -458,7 +515,6 @@ const ChatApp = () => {
                   message.type === 'system' ? 'system-message' : 'other-message'
                 }`}
               >
-                {/* Show header only for text messages */}
                 {shouldShowHeader(message) && (
                   <div className="message-header">
                     <strong>{message.username}</strong>
@@ -466,10 +522,8 @@ const ChatApp = () => {
                   </div>
                 )}
                 
-                {/* Render message content based on type */}
                 {renderMessageContent(message)}
                 
-                {/* Message Reactions - don't show for file messages without text */}
                 {message.type !== 'system' && message.message && (
                   <MessageReactions
                     message={message}
@@ -479,7 +533,6 @@ const ChatApp = () => {
                   />
                 )}
                 
-                {/* Read Receipts - Only show for own messages */}
                 {message.type !== 'system' && message.username === username && (
                   <ReadReceipts
                     message={message}
@@ -507,7 +560,6 @@ const ChatApp = () => {
           </div>
 
           <div className="message-input">
-            {/* File upload button */}
             <button 
               className="file-upload-btn"
               onClick={() => setShowFileUpload(true)}
@@ -523,7 +575,7 @@ const ChatApp = () => {
               onChange={handleInputChange}
               onKeyPress={handleKeyPress}
               onBlur={stopTyping}
-              placeholder="Type your message..."
+              placeholder={isConnected ? "Type your message..." : "Connecting..."}
               disabled={!isConnected}
             />
             <button 

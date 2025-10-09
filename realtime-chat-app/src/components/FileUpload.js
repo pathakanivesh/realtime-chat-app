@@ -1,11 +1,17 @@
 import React, { useRef, useState } from 'react';
 import '../styles/FileUpload.css';
 
+// Use environment variable with fallback
+const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+
+console.log('FileUpload using API URL:', API_URL);
+
 const FileUpload = ({ onFileUpload, onClose }) => {
   const [selectedFile, setSelectedFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [caption, setCaption] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState(null);
   const fileInputRef = useRef(null);
 
   const handleFileSelect = (event) => {
@@ -13,11 +19,12 @@ const FileUpload = ({ onFileUpload, onClose }) => {
     if (file) {
       // Check file size (10MB limit)
       if (file.size > 10 * 1024 * 1024) {
-        alert('File size must be less than 10MB');
+        setUploadError('File size must be less than 10MB');
         return;
       }
 
       setSelectedFile(file);
+      setUploadError(null);
 
       // Create preview for images
       if (file.type.startsWith('image/')) {
@@ -34,21 +41,27 @@ const FileUpload = ({ onFileUpload, onClose }) => {
     if (!selectedFile) return;
 
     setUploading(true);
+    setUploadError(null);
     
     try {
       const formData = new FormData();
       formData.append('file', selectedFile);
 
-      const response = await fetch('http://localhost:5000/upload', {
+      console.log('Uploading file to:', `${API_URL}/upload`);
+
+      const response = await fetch(`${API_URL}/upload`, {
         method: 'POST',
         body: formData,
       });
 
       if (!response.ok) {
-        throw new Error('Upload failed');
+        const errorData = await response.json().catch(() => ({ error: 'Upload failed' }));
+        throw new Error(errorData.error || `Upload failed with status: ${response.status}`);
       }
 
       const fileData = await response.json();
+      
+      console.log('File upload successful:', fileData);
       
       // Call parent with file data
       onFileUpload({
@@ -63,7 +76,7 @@ const FileUpload = ({ onFileUpload, onClose }) => {
       onClose();
     } catch (error) {
       console.error('Upload error:', error);
-      alert('Failed to upload file. Please try again.');
+      setUploadError(error.message || 'Failed to upload file. Please try again.');
     } finally {
       setUploading(false);
     }
@@ -78,9 +91,67 @@ const FileUpload = ({ onFileUpload, onClose }) => {
       txt: '📄',
       zip: '📦',
       rar: '📦',
+      jpg: '🖼️',
+      jpeg: '🖼️',
+      png: '🖼️',
+      gif: '🖼️',
       default: '📎'
     };
     return iconMap[ext] || iconMap.default;
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.currentTarget.classList.add('drag-over');
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    e.currentTarget.classList.remove('drag-over');
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.currentTarget.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) {
+      // Check file size
+      if (file.size > 10 * 1024 * 1024) {
+        setUploadError('File size must be less than 10MB');
+        return;
+      }
+
+      // Check file type
+      const allowedTypes = [
+        'image/jpeg',
+        'image/jpg', 
+        'image/png',
+        'image/gif',
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'text/plain',
+        'application/zip',
+        'application/x-zip-compressed'
+      ];
+
+      if (!allowedTypes.includes(file.type)) {
+        setUploadError('File type not allowed. Please upload images, PDFs, documents, or ZIP files.');
+        return;
+      }
+
+      setSelectedFile(file);
+      setUploadError(null);
+
+      // Create preview for images
+      if (file.type.startsWith('image/')) {
+        const reader = new FileReader();
+        reader.onload = (e) => setPreview(e.target.result);
+        reader.readAsDataURL(file);
+      } else {
+        setPreview(null);
+      }
+    }
   };
 
   return (
@@ -98,40 +169,28 @@ const FileUpload = ({ onFileUpload, onClose }) => {
                 type="file"
                 ref={fileInputRef}
                 onChange={handleFileSelect}
-                accept="image/*,.pdf,.doc,.docx,.txt,.zip"
+                accept="image/*,.pdf,.doc,.docx,.txt,.zip,.rar"
                 style={{ display: 'none' }}
               />
               <div 
                 className="drop-zone"
                 onClick={() => fileInputRef.current?.click()}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.classList.add('drag-over');
-                }}
-                onDragLeave={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.classList.remove('drag-over');
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.classList.remove('drag-over');
-                  const file = e.dataTransfer.files[0];
-                  if (file) {
-                    const input = fileInputRef.current;
-                    if (input) {
-                      const dt = new DataTransfer();
-                      dt.items.add(file);
-                      input.files = dt.files;
-                      input.dispatchEvent(new Event('change', { bubbles: true }));
-                    }
-                  }
-                }}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
               >
                 <div className="upload-icon">📁</div>
                 <p>Click to select or drag and drop a file</p>
                 <p className="file-size-info">Max size: 10MB</p>
                 <p className="file-types-info">Supported: Images, PDF, DOC, TXT, ZIP</p>
               </div>
+              
+              {/* Error display */}
+              {uploadError && (
+                <div className="upload-error">
+                  ⚠️ {uploadError}
+                </div>
+              )}
             </div>
           ) : (
             <div className="file-preview">
@@ -150,6 +209,7 @@ const FileUpload = ({ onFileUpload, onClose }) => {
                   onClick={() => {
                     setSelectedFile(null);
                     setPreview(null);
+                    setUploadError(null);
                   }}
                 >
                   Change
@@ -171,7 +231,15 @@ const FileUpload = ({ onFileUpload, onClose }) => {
                   placeholder="Describe this file..."
                   maxLength={200}
                 />
+                <span className="char-count">{caption.length}/200</span>
               </div>
+
+              {/* Error display */}
+              {uploadError && (
+                <div className="upload-error">
+                  ⚠️ {uploadError}
+                </div>
+              )}
 
               <div className="upload-actions">
                 <button 
@@ -180,7 +248,9 @@ const FileUpload = ({ onFileUpload, onClose }) => {
                     setSelectedFile(null);
                     setPreview(null);
                     setCaption('');
+                    setUploadError(null);
                   }}
+                  disabled={uploading}
                 >
                   Cancel
                 </button>
