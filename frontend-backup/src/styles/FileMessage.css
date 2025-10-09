@@ -1,0 +1,147 @@
+.file-message {
+  margin-bottom: 15px;
+  max-width: 400px;
+}
+
+.own-file {
+  margin-left: auto;
+}
+
+.other-file {
+  margin-right: auto;
+}
+
+.file-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 0.8rem;
+}
+
+.file-sender {
+  font-weight: 600;
+}
+
+.file-time {
+  color: #666;
+  font-size: 0.7rem;
+}
+
+.dark-theme .file-time {
+  color: #aaa;
+}
+
+.file-content {
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.own-file .file-content {
+  border-bottom-right-radius: 4px;
+}
+
+.other-file .file-content {
+  border-bottom-left-radius: 4px;
+}
+
+.light-theme .file-content {
+  background: white;
+  border: 1px solid #e0e0e0;
+}
+
+.dark-theme .file-content {
+  background: #3d3d3d;
+  border: 1px solid #505050;
+}
+
+.image-container {
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.image-container:hover {
+  transform: scale(1.02);
+}
+
+.shared-image {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.image-error {
+  padding: 30px;
+  text-align: center;
+  color: #666;
+}
+
+.dark-theme .image-error {
+  color: #aaa;
+}
+
+.image-error .file-icon {
+  font-size: 2rem;
+  display: block;
+  margin-bottom: 10px;
+}
+
+.file-document {
+  display: flex;
+  align-items: center;
+  padding: 15px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.file-document:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.dark-theme .file-document:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.file-icon-large {
+  font-size: 2rem;
+  margin-right: 15px;
+}
+
+.file-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.file-name {
+  font-weight: 600;
+  margin-bottom: 5px;
+  word-break: break-word;
+}
+
+.file-size {
+  font-size: 0.8rem;
+  color: #666;
+}
+
+.dark-theme .file-size {
+  color: #aaa;
+}
+
+.download-btn {
+  background: none;
+  border: none;
+  font-size: 1.2rem;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 50%;
+  transition: background-color 0.2s;
+}
+
+.download-btn:hover {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.dark-theme .download-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}

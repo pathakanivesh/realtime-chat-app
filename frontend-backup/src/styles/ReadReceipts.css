@@ -1,0 +1,46 @@
+.read-receipts {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+  padding: 0 4px;
+}
+
+.receipt-text {
+  font-size: 0.75rem;
+  color: #666;
+  font-style: italic;
+  transition: all 0.3s ease;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.receipt-text.seen-online {
+  color: #4CAF50;
+  font-weight: 500;
+  background: rgba(76, 175, 80, 0.1);
+}
+
+.receipt-text.seen-offline {
+  color: #666;
+  background: rgba(0, 0, 0, 0.05);
+}
+
+/* For own messages, align receipts to the right */
+.own-message .read-receipts {
+  justify-content: flex-end;
+}
+
+/* For other messages, don't show receipts (they see their own receipts) */
+.other-message .read-receipts {
+  display: none;
+}
+
+/* System messages shouldn't have read receipts */
+.system-message .read-receipts {
+  display: none;
+}
+
+/* Hover effects */
+.read-receipts:hover .receipt-text {
+  background: rgba(76, 175, 80, 0.15);
+}
