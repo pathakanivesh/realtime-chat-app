@@ -59,10 +59,11 @@ const upload = multer({
   }
 });
 
-// CORS configuration for production
+// CORS configuration for production - UPDATED WITH ACTUAL URLS
 const allowedOrigins = [
-  'https://your-frontend-app.vercel.app', // Will update after frontend deployment
-  'http://localhost:3000'
+  'https://realtime-chat-app-pied-nine.vercel.app', // Your actual Vercel frontend
+  'http://localhost:3000',
+  'https://realtime-chat-app-n6hl.onrender.com' // Your Render backend
 ];
 
 app.use(cors({
@@ -84,7 +85,7 @@ app.use(cors({
 app.use(express.json());
 app.use('/uploads', express.static('uploads'));
 
-// Socket.io configuration for production
+// Socket.io configuration for production - UPDATED WITH ACTUAL URLS
 const io = new Server(server, {
   cors: {
     origin: function (origin, callback) {
